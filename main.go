@@ -3,32 +3,22 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
 	"github.com/compilyator/VNTU_GoLang/labs/Lab2Data/airquality"
 )
 
+const (
+	minCount = 5
+	maxCount = 100
+)
+
 func main() {
-	reader := bufio.NewReader(os.Stdin)
-
-	var count int
-	fmt.Print("Скільки показників згенерувати (від 5 до 100)? ")
-	if _, err := fmt.Scan(&count); err != nil || count < 5 || count > 100 {
-		fmt.Println("Помилка! Число має бути від 5 до 100.")
-		return
-	}
-	_, _ = reader.ReadString('\n')
-
-	fmt.Print("Введи назву міста (наприклад, Vinnytsia): ")
-	city, err := reader.ReadString('\n')
+	count, city, err := promptInput(os.Stdin, os.Stdout)
 	if err != nil {
-		fmt.Println("Помилка читання назви міста:", err)
-		return
-	}
-	city = strings.TrimSpace(city)
-	if city == "" {
-		fmt.Println("Помилка! Назва міста не може бути порожньою.")
+		fmt.Println(err)
 		return
 	}
 
@@ -45,99 +35,34 @@ func main() {
 	printCategories(values)
 	printDuplicates(values)
 	checkSeedGenerator(city)
-	findFirstHighConcentration(values)
+	printFirstHighConcentration(values)
 }
 
-func printStats(values []float64) {
-	minVal, maxVal := values[0], values[0]
-	var sum float64
+func promptInput(r io.Reader, w io.Writer) (int, string, error) {
+	reader := bufio.NewReader(r)
 
-	for _, v := range values {
-		sum += v
-		if v < minVal {
-			minVal = v
-		}
-		if v > maxVal {
-			maxVal = v
-		}
+	var count int
+	fmt.Fprintf(w, "Скільки показників згенерувати (від %d до %d)? ", minCount, maxCount)
+	if _, err := fmt.Fscan(reader, &count); err != nil {
+		return 0, "", fmt.Errorf("Помилка! Число має бути від %d до %d.", minCount, maxCount)
+	}
+	if _, err := reader.ReadString('\n'); err != nil && err != io.EOF {
+		return 0, "", fmt.Errorf("Помилка читання залишку рядка: %w", err)
+	}
+	if count < minCount || count > maxCount {
+		return 0, "", fmt.Errorf("Помилка! Число має бути від %d до %d.", minCount, maxCount)
 	}
 
-	avg := sum / float64(len(values))
-
-	fmt.Println("\n--- Статистика ---")
-	fmt.Println("Мінімальна концентрація:", minVal)
-	fmt.Println("Максимальна концентрація:", maxVal)
-	fmt.Println("Сума всіх показників:", sum)
-	fmt.Println("Середня концентрація:", avg)
-}
-
-func printCategories(values []float64) {
-	var low, moderate, high, veryHigh int
-
-	for _, v := range values {
-		switch {
-		case v <= 10:
-			low++
-		case v <= 25:
-			moderate++
-		case v <= 50:
-			high++
-		default:
-			veryHigh++
-		}
+	fmt.Fprint(w, "Введи назву міста (наприклад, Vinnytsia): ")
+	city, err := reader.ReadString('\n')
+	if err != nil && err != io.EOF {
+		return 0, "", fmt.Errorf("Помилка читання назви міста: %w", err)
 	}
 
-	fmt.Println("\n--- Частота категорій ---")
-	fmt.Println("Низька (до 10):", low)
-	fmt.Println("Помірна (10.1 - 25):", moderate)
-	fmt.Println("Висока (25.1 - 50):", high)
-	fmt.Println("Дуже висока (понад 50):", veryHigh)
-}
-
-func printDuplicates(values []float64) {
-	var dupLoops int
-	for i := 0; i < len(values); i++ {
-		for j := 0; j < i; j++ {
-			if values[i] == values[j] {
-				dupLoops++
-				break
-			}
-		}
+	city = strings.TrimSpace(city)
+	if city == "" {
+		return 0, "", fmt.Errorf("Помилка! Назва міста не може бути порожньою.")
 	}
 
-	var dupMap int
-	seen := make(map[float64]bool, len(values))
-	for _, v := range values {
-		if seen[v] {
-			dupMap++
-		}
-		seen[v] = true
-	}
-
-	fmt.Println("\n--- Пошук повторів ---")
-	fmt.Println("Знайдено повторів (вкладені цикли O(n^2)):", dupLoops)
-	fmt.Println("Знайдено повторів (через map O(n)):", dupMap)
-}
-
-func checkSeedGenerator(city string) {
-	const testCount = 5
-
-	seed1A, _ := airquality.GenerateWithSeed(testCount, city, 1)
-	seed1B, _ := airquality.GenerateWithSeed(testCount, city, 1)
-	seed2, _ := airquality.GenerateWithSeed(testCount, city, 2)
-
-	fmt.Println("\n--- Перевірка генератора (GenerateWithSeed) ---")
-	fmt.Println("Зріз 1 (seed = 1):", seed1A)
-	fmt.Println("Зріз 2 (seed = 1):", seed1B)
-	fmt.Println("Зріз 3 (seed = 2):", seed2)
-}
-func findFirstHighConcentration(values []float64) {
-	fmt.Println("\n--- Пошук першого вимірювання >= 50 ---")
-	for i, v := range values {
-		if v >= 50 {
-			fmt.Printf("Перше вимірювання >= 50: індекс %d, значення %f\n", i, v)
-			return
-		}
-	}
-	fmt.Println("Помилка усі вимірювання менше 50.")
+	return count, city, nil
 }
