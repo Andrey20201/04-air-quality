@@ -8,6 +8,26 @@ import (
 )
 
 const (
+	MinPM25 = 0.0
+	MaxPM25 = 250.0
+)
+
+type PM25ValidationError struct {
+	Index  int
+	Value  float64
+	Reason string
+}
+
+func (e *PM25ValidationError) Error() string {
+	return fmt.Sprintf(
+		"некоректне вимірювання PM2.5 на позиції %d (значення %.2f мкг/м³): %s",
+		e.Index,
+		e.Value,
+		e.Reason,
+	)
+}
+
+const (
 	MinCount      = 5
 	MaxCount      = 100
 	MaxSubjectLen = 100
@@ -90,10 +110,18 @@ func Analyze(input AirInput, values []float64) (AirReport, error) {
 
 	for i, v := range values {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return AirReport{}, fmt.Errorf("показник [%d] не є коректним числом", i)
+			return AirReport{}, &PM25ValidationError{
+				Index:  i,
+				Value:  v,
+				Reason: "значення має бути скінченним числом",
+			}
 		}
-		if v < MinValue || v > MaxValue {
-			return AirReport{}, fmt.Errorf("показник [%d] = %v виходить за межі діапазону [%v..%v]", i, v, MinValue, MaxValue)
+		if v < MinPM25 || v > MaxPM25 {
+			return AirReport{}, &PM25ValidationError{
+				Index:  i,
+				Value:  v,
+				Reason: fmt.Sprintf("значення виходить за допустимий діапазон %.0f–%.0f мкг/м³", MinPM25, MaxPM25),
+			}
 		}
 	}
 
