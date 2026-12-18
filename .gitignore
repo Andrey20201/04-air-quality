@@ -1,1 +1,5 @@
-﻿__debug_bin.exe
+__debug_bin.exe
+analyzer.exe
+dataset.json
+report-*.html
+*.out
