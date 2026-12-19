@@ -23,7 +23,6 @@ const (
 	SourceGenerator = "generator"
 )
 
-// Dataset описує самодостатній набір первинних вимірювань для збереження та офлайн-аналізу.
 type Dataset struct {
 	SchemaVersion int       `json:"schemaVersion"`
 	Variant       int       `json:"variant"`
@@ -35,7 +34,6 @@ type Dataset struct {
 	Values        []float64 `json:"values"`
 }
 
-// NewFromGenerator формує новий Dataset після отримання даних генератором.
 func NewFromGenerator(subject string, seed int64, hasSeed bool, values []float64, capturedAt time.Time) (Dataset, error) {
 	cleanedSubject := strings.TrimSpace(subject)
 	if cleanedSubject == "" {
@@ -76,8 +74,6 @@ func NewFromGenerator(subject string, seed int64, hasSeed bool, values []float64
 	return ds, nil
 }
 
-// ReadAndValidate читає JSON із потоку r з обмеженням MaxDatasetBytes, перевіряє строгий формат
-// і предметні інваріанти, повертаючи провалідований Dataset та проаналізований AirInput.
 func ReadAndValidate(r io.Reader) (Dataset, analyzer.AirInput, error) {
 	if r == nil {
 		return Dataset{}, analyzer.AirInput{}, errors.New("порожнє джерело даних (nil reader)")
@@ -111,7 +107,6 @@ func ReadAndValidate(r io.Reader) (Dataset, analyzer.AirInput, error) {
 	return ds, input, nil
 }
 
-// ValidateAndAnalyze перевіряє поля Dataset та виконує аналіз через предметний пакет analyzer.
 func (d Dataset) ValidateAndAnalyze() (analyzer.AirInput, analyzer.AirReport, error) {
 	if d.SchemaVersion != SchemaVersion {
 		return analyzer.AirInput{}, analyzer.AirReport{}, fmt.Errorf("непідтримувана версія схеми JSON: %d (очікується %d)", d.SchemaVersion, SchemaVersion)
@@ -163,7 +158,6 @@ func (d Dataset) ValidateAndAnalyze() (analyzer.AirInput, analyzer.AirReport, er
 	return input, report, nil
 }
 
-// SaveNewFile серіалізує Dataset у пам'яті та створює новий файл без перезапису існуючого.
 func SaveNewFile(path string, ds Dataset) error {
 	if strings.TrimSpace(path) == "" {
 		return errors.New("шлях до файлу збереження не може бути порожнім")
@@ -196,7 +190,6 @@ func SaveNewFile(path string, ds Dataset) error {
 	return nil
 }
 
-// LoadFile відкриває та валідує існуючий JSON-файл з диска.
 func LoadFile(path string) (Dataset, analyzer.AirInput, error) {
 	if strings.TrimSpace(path) == "" {
 		return Dataset{}, analyzer.AirInput{}, errors.New("шлях до вхідного JSON-файлу не може бути порожнім")
@@ -218,4 +211,55 @@ func LoadFile(path string) (Dataset, analyzer.AirInput, error) {
 		return Dataset{}, analyzer.AirInput{}, fmt.Errorf("закриття файлу %q: %w", cleanPath, closeErr)
 	}
 	return ds, input, nil
+}
+func ReadBytesAndValidate(path string) ([]byte, Dataset, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, Dataset{}, err
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil, Dataset{}, err
+	}
+	if info.Size() > MaxDatasetBytes {
+		return nil, Dataset{}, fmt.Errorf("dataset file exceeds %d bytes limit", MaxDatasetBytes)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(f, MaxDatasetBytes+1))
+	if err != nil {
+		return nil, Dataset{}, err
+	}
+	if len(raw) > MaxDatasetBytes {
+		return nil, Dataset{}, fmt.Errorf("dataset file exceeds %d bytes limit", MaxDatasetBytes)
+	}
+
+	ds, _, err := ReadAndValidate(bytes.NewReader(raw))
+	if err != nil {
+		return nil, Dataset{}, err
+	}
+
+	out := make([]byte, len(raw))
+	copy(out, raw)
+	return out, ds, nil
+}
+
+func SaveRawNewFile(path string, data []byte) error {
+	if len(data) > MaxDatasetBytes {
+		return fmt.Errorf("dataset payload exceeds %d bytes limit", MaxDatasetBytes)
+	}
+
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+
+	return f.Close()
 }

@@ -61,6 +61,8 @@ func runWithDeps(
 		return 0
 	case "analyze":
 		return runAnalyze(args[1:], stdout, stderr, nowFn, genFn, genSeedFn)
+	case "copy-checked":
+		return runCopyChecked(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "Помилка: невідома підкоманда %q.\nВикористайте '%s help' для довідки.\n", args[0], appName)
 		return 2
@@ -359,4 +361,46 @@ func printHelp(w io.Writer) {
   - Шляхи обчислюються від поточного робочого каталогу.
   - Коди завершення: 0 — успіх, 2 — помилка CLI/аргументів, 1 — помилка даних/файлів/шаблону.
 `, appName, variantInfo, htmlreport.DefaultTemplatePath, htmlreport.DefaultTemplatePath)
+}
+func runCopyChecked(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("copy-checked", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var inputPath string
+	var outputPath string
+	fs.StringVar(&inputPath, "input", "", "шлях до вхідного JSON-файлу")
+	fs.StringVar(&outputPath, "output", "", "шлях до вихідного JSON-файлу")
+
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "copy-checked не приймає позиційних аргументів")
+		return 2
+	}
+
+	inputPath = strings.TrimSpace(inputPath)
+	outputPath = strings.TrimSpace(outputPath)
+	if inputPath == "" || outputPath == "" {
+		fmt.Fprintln(stderr, "потрібно вказати обидва прапорці --input та --output")
+		return 2
+	}
+	if filepath.Clean(inputPath) == filepath.Clean(outputPath) {
+		fmt.Fprintln(stderr, "--input і --output не можуть вказувати на один файл")
+		return 2
+	}
+
+	raw, _, err := dataset.ReadBytesAndValidate(inputPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "помилка читання або валідації вхідного файлу: %v\n", err)
+		return 1
+	}
+
+	if err := dataset.SaveRawNewFile(outputPath, raw); err != nil {
+		fmt.Fprintf(stderr, "помилка запису вихідного файлу: %v\n", err)
+		return 1
+	}
+
+	fmt.Fprintf(stdout, "Скопійовано перевірений набір: %s -> %s (%d байт)\n", inputPath, outputPath, len(raw))
+	return 0
 }
